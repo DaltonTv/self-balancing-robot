@@ -1,0 +1,8 @@
+{
+  "files.associations": {
+    "*.ino": "cpp"
+  },
+  "editor.formatOnSave": false,
+  "C_Cpp.intelliSenseEngine": "default",
+  "liveServer.settings.root": "/simulator"
+}

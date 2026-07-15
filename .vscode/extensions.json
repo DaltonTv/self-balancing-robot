@@ -1,0 +1,10 @@
+{
+  "recommendations": [
+    "platformio.platformio-ide",
+    "ms-vscode-remote.remote-wsl",
+    "ms-vscode.cpptools",
+    "eamodio.gitlens",
+    "ritwickdey.liveserver",
+    "streetsidesoftware.code-spell-checker"
+  ]
+}

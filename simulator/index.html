@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inverted Pendulum — Self-Balance Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#EDF1F7;
+    --ink:#16233D;
+    --ink-muted:#5B6B85;
+    --panel:#FFFFFF;
+    --panel-border:#C7D0E0;
+    --accent:#FF6B35;
+    --accent-dim:rgba(255,107,53,0.14);
+    --good:#2E9E6D;
+    --good-dim:rgba(46,158,109,0.14);
+    --good-ink:#1F6B4A;
+    --bad:#D64550;
+    --bad-dim:rgba(214,69,80,0.14);
+    --bad-ink:#A5303A;
+    --slate-dim:rgba(91,107,133,0.12);
+    --display:'Space Grotesk', system-ui, sans-serif;
+    --sans:'IBM Plex Sans', system-ui, sans-serif;
+    --mono:'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html,body{
+    margin:0;
+    padding:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    background-image:
+      repeating-linear-gradient(0deg, rgba(27,42,74,0.05) 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(90deg, rgba(27,42,74,0.05) 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(0deg, rgba(27,42,74,0.025) 0 1px, transparent 1px 8px),
+      repeating-linear-gradient(90deg, rgba(27,42,74,0.025) 0 1px, transparent 1px 8px);
+  }
+
+  .wrap{ max-width:1180px; margin:0 auto; padding:28px 20px 48px; }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:20px;
+    flex-wrap:wrap;
+    border-bottom:1px solid var(--panel-border);
+    padding-bottom:18px;
+    margin-bottom:22px;
+  }
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--ink-muted);
+    margin:0 0 6px;
+  }
+  h1{
+    font-family:var(--display);
+    font-weight:700;
+    font-size:clamp(24px,3.4vw,34px);
+    letter-spacing:-0.01em;
+    margin:0 0 8px;
+  }
+  .sub{
+    font-size:14px;
+    color:var(--ink-muted);
+    max-width:56ch;
+    line-height:1.5;
+    margin:0;
+  }
+  .status-pill{
+    font-family:var(--mono);
+    font-size:12px;
+    font-weight:600;
+    letter-spacing:0.04em;
+    padding:7px 14px;
+    border-radius:999px;
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    white-space:nowrap;
+  }
+  .status-pill .dot{ width:7px; height:7px; border-radius:50%; }
+  .status-stable{ background:var(--good-dim); color:var(--good-ink); }
+  .status-stable .dot{ background:var(--good); }
+  .status-fallen{ background:var(--bad-dim); color:var(--bad-ink); }
+  .status-fallen .dot{ background:var(--bad); }
+  .status-paused{ background:var(--slate-dim); color:var(--ink-muted); }
+  .status-paused .dot{ background:var(--ink-muted); }
+
+  /* ---------- Panels ---------- */
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    border-radius:10px;
+    padding:16px 18px 18px;
+  }
+  .panel h2{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color:var(--ink-muted);
+    margin:0 0 12px;
+    font-weight:600;
+  }
+
+  .stage{
+    display:grid;
+    grid-template-columns:1.15fr 1fr;
+    gap:16px;
+    margin-bottom:16px;
+  }
+  @media (max-width:860px){
+    .stage{ grid-template-columns:1fr; }
+  }
+
+  canvas{ display:block; width:100%; height:auto; border-radius:6px; background:#F8FAFD; }
+
+  .readout-row{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:10px;
+    margin-top:12px;
+  }
+  @media (max-width:600px){ .readout-row{ grid-template-columns:repeat(2,1fr); } }
+
+  .readout{
+    background:var(--bg);
+    border:1px solid var(--panel-border);
+    border-radius:7px;
+    padding:8px 10px;
+  }
+  .readout .label{
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    color:var(--ink-muted);
+    margin-bottom:3px;
+  }
+  .readout .value{
+    font-family:var(--mono);
+    font-size:16px;
+    font-weight:600;
+  }
+
+  .motor-bar-wrap{ margin-top:14px; }
+  .motor-bar-track{
+    position:relative;
+    height:14px;
+    border-radius:7px;
+    background:var(--bg);
+    border:1px solid var(--panel-border);
+    overflow:hidden;
+  }
+  .motor-bar-fill{
+    position:absolute;
+    top:0; bottom:0;
+    left:50%;
+    background:var(--accent);
+    transition:width 0.05s linear, left 0.05s linear;
+  }
+  .motor-bar-mid{
+    position:absolute;
+    left:50%; top:-2px; bottom:-2px;
+    width:1px;
+    background:var(--ink-muted);
+  }
+
+  /* ---------- Controls ---------- */
+  .controls{
+    display:grid;
+    grid-template-columns:1.4fr 1fr;
+    gap:16px;
+  }
+  @media (max-width:860px){ .controls{ grid-template-columns:1fr; } }
+
+  .slider-row{ margin-bottom:14px; }
+  .slider-row:last-child{ margin-bottom:0; }
+  .slider-row .top{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    margin-bottom:6px;
+  }
+  .slider-row label{ font-size:13px; font-weight:600; }
+  .slider-row .num{ font-family:var(--mono); font-size:13px; color:var(--accent); font-weight:600; }
+  input[type=range]{
+    -webkit-appearance:none;
+    width:100%;
+    height:4px;
+    border-radius:2px;
+    background:var(--panel-border);
+    outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:16px; height:16px;
+    border-radius:50%;
+    background:var(--ink);
+    border:2px solid var(--panel);
+    box-shadow:0 0 0 1px var(--panel-border);
+    cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:16px; height:16px;
+    border-radius:50%;
+    background:var(--ink);
+    border:2px solid var(--panel);
+    cursor:pointer;
+  }
+  input[type=range]:focus-visible::-webkit-slider-thumb{ outline:2px solid var(--accent); outline-offset:2px; }
+
+  .mode-group{ display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+  .mode-option{
+    display:flex; align-items:flex-start; gap:9px;
+    font-size:13px;
+    padding:8px 10px;
+    border-radius:7px;
+    border:1px solid var(--panel-border);
+    cursor:pointer;
+  }
+  .mode-option.active{ border-color:var(--accent); background:var(--accent-dim); }
+  .mode-option input{ margin-top:2px; }
+  .mode-option .desc{ color:var(--ink-muted); font-size:11.5px; display:block; margin-top:1px; }
+
+  .btn-row{ display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  button{
+    font-family:var(--sans);
+    font-weight:600;
+    font-size:13px;
+    border-radius:7px;
+    padding:9px 14px;
+    border:1px solid var(--panel-border);
+    background:var(--panel);
+    color:var(--ink);
+    cursor:pointer;
+  }
+  button:hover{ border-color:var(--ink-muted); }
+  button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  button.primary{ background:var(--ink); color:#fff; border-color:var(--ink); }
+  button.primary:hover{ background:#243352; }
+  button.accent{ background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.accent:hover{ background:#e85a26; }
+  button.ghost{ background:transparent; }
+
+  .preset-row{ display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .preset-row button{ font-size:11.5px; padding:6px 10px; font-family:var(--mono); }
+
+  footer{
+    margin-top:28px;
+    padding-top:18px;
+    border-top:1px solid var(--panel-border);
+    font-size:12.5px;
+    color:var(--ink-muted);
+    line-height:1.6;
+    max-width:78ch;
+  }
+  footer strong{ color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <p class="eyebrow">Control Systems Bench</p>
+      <h1>Inverted Pendulum — Self-Balance Simulator</h1>
+      <p class="sub">Nonlinear cart-pole physics driven by a tunable PID loop, with a real 1D Kalman filter fusing synthetic noisy gyro + accelerometer signals — the same filter structure used on the physical robot.</p>
+    </div>
+    <span class="status-pill status-paused" id="statusPill"><span class="dot"></span><span id="statusText">PAUSED</span></span>
+  </header>
+
+  <div class="stage">
+    <div class="panel">
+      <h2>Robot — side view</h2>
+      <canvas id="robotCanvas"></canvas>
+      <div class="readout-row">
+        <div class="readout"><div class="label">Tilt angle</div><div class="value" id="rAngle">0.0°</div></div>
+        <div class="readout"><div class="label">Angular rate</div><div class="value" id="rRate">0.0°/s</div></div>
+        <div class="readout"><div class="label">Motor force</div><div class="value" id="rForce">0.0 N</div></div>
+        <div class="readout"><div class="label">Elapsed</div><div class="value" id="rTime">0.0 s</div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Angle trace — scope</h2>
+      <canvas id="scopeCanvas"></canvas>
+      <div class="motor-bar-wrap">
+        <div class="readout-row" style="grid-template-columns:1fr; margin-top:0;">
+          <div class="readout">
+            <div class="label">Motor command (±25 N)</div>
+            <div class="motor-bar-track"><div class="motor-bar-mid"></div><div class="motor-bar-fill" id="motorFill"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="readout-row">
+        <div class="readout"><div class="label">Kalman angle est.</div><div class="value" id="rKalAngle">0.0°</div></div>
+        <div class="readout"><div class="label">Gyro bias est.</div><div class="value" id="rKalBias">0.0°/s</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel controls">
+    <div>
+      <h2>PID gains</h2>
+      <div class="slider-row">
+        <div class="top"><label for="kp">P — proportional</label><span class="num" id="kpVal">25.0</span></div>
+        <input type="range" id="kp" min="0" max="60" step="0.5" value="25">
+      </div>
+      <div class="slider-row">
+        <div class="top"><label for="ki">I — integral</label><span class="num" id="kiVal">4.0</span></div>
+        <input type="range" id="ki" min="0" max="15" step="0.2" value="4">
+      </div>
+      <div class="slider-row">
+        <div class="top"><label for="kd">D — derivative</label><span class="num" id="kdVal">3.0</span></div>
+        <input type="range" id="kd" min="0" max="10" step="0.1" value="3">
+      </div>
+
+      <h2 style="margin-top:18px;">Presets</h2>
+      <div class="preset-row">
+        <button data-preset="tuned">Well-tuned</button>
+        <button data-preset="lowd">Underdamped (low D)</button>
+        <button data-preset="highp">Too aggressive (high P)</button>
+        <button data-preset="belowmin">Below stability threshold</button>
+      </div>
+    </div>
+
+    <div>
+      <h2>Sensor model</h2>
+      <div class="mode-group" id="modeGroup">
+        <label class="mode-option active" data-mode="ideal">
+          <input type="radio" name="sensorMode" value="ideal" checked>
+          <span><strong>Ideal sensor</strong><span class="desc">Controller sees the true angle directly. No noise.</span></span>
+        </label>
+        <label class="mode-option" data-mode="raw">
+          <input type="radio" name="sensorMode" value="raw">
+          <span><strong>Noisy sensor — raw</strong><span class="desc">Controller uses unfiltered noisy accel/gyro. Watch it struggle.</span></span>
+        </label>
+        <label class="mode-option" data-mode="kalman">
+          <input type="radio" name="sensorMode" value="kalman">
+          <span><strong>Noisy sensor + Kalman filter</strong><span class="desc">Same noisy sensors, fused through a 2-state Kalman filter (angle + gyro bias).</span></span>
+        </label>
+      </div>
+      <div class="btn-row">
+        <button class="primary" id="btnStart">Start</button>
+        <button class="accent" id="btnDisturb">Disturb</button>
+        <button class="ghost" id="btnReset">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <strong>What this models:</strong> a two-wheeled self-balancing robot simplified as a classic cart-pole — a cart (the wheelbase) with an inverted pendulum (the chassis + battery) hinged on top. The PID controller outputs a horizontal force representing motor thrust; physics are integrated with RK4 on the full nonlinear equations (not the small-angle linearization). The Kalman filter is a direct port of the standard 2-state (angle, gyro-bias) balance-bot filter — the same structure you'd write in C for an MPU6050 on real hardware. Switch to <strong>"Noisy sensor — raw"</strong> to see why filtering the IMU actually matters before it ever reaches the controller.
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------------------------------------------------------------
+  // Physical constants (cart-pole model)
+  // ---------------------------------------------------------------
+  const G = 9.81;            // gravity, m/s^2
+  const M_CART = 1.0;        // "wheelbase" mass, kg
+  const M_POLE = 0.3;        // "chassis+battery" mass, kg
+  const POLE_LEN = 0.3;      // distance from pivot to pole center of mass, m
+  const F_MAX = 25;          // motor force clamp, N
+  const TRACK_LIMIT = 1.3;   // half-width of track before "rolled off", m
+  const FALL_ANGLE = 60 * Math.PI / 180; // tip-over threshold, rad
+  const DT = 0.002;          // physics timestep, s (RK4 substep)
+  const MAX_SUBSTEPS = 40;   // safety cap per animation frame
+
+  // Synthetic sensor noise
+  const ACCEL_SIGMA = 0.03;      // rad, noisy "accelerometer" tilt estimate
+  const GYRO_SIGMA = 0.02;       // rad/s, noisy gyro rate
+  const GYRO_BIAS_TRUE = 0.035;  // rad/s, constant gyro bias the Kalman filter must learn
+
+  // ---------------------------------------------------------------
+  // Cart-pole nonlinear dynamics (Florian's corrected equations)
+  // state = [x, xdot, theta, thetadot]   theta = 0 is upright
+  // ---------------------------------------------------------------
+  function derivatives(s, F){
+    const [ , xdot, theta, thetadot] = s;
+    const sinT = Math.sin(theta), cosT = Math.cos(theta);
+    const total = M_CART + M_POLE;
+    const temp = (F + M_POLE * POLE_LEN * thetadot * thetadot * sinT) / total;
+    const thetaAcc = (G * sinT - cosT * temp) / (POLE_LEN * (4/3 - M_POLE * cosT * cosT / total));
+    const xAcc = temp - (M_POLE * POLE_LEN * thetaAcc * cosT) / total;
+    return [xdot, xAcc, thetadot, thetaAcc];
+  }
+
+  function rk4Step(s, F, dt){
+    const k1 = derivatives(s, F);
+    const s2 = s.map((v,i)=>v + dt/2*k1[i]);
+    const k2 = derivatives(s2, F);
+    const s3 = s.map((v,i)=>v + dt/2*k2[i]);
+    const k3 = derivatives(s3, F);
+    const s4 = s.map((v,i)=>v + dt*k3[i]);
+    const k4 = derivatives(s4, F);
+    return s.map((v,i)=>v + dt/6*(k1[i] + 2*k2[i] + 2*k3[i] + k4[i]));
+  }
+
+  // ---------------------------------------------------------------
+  // PID controller. Note the sign convention: for this cart-pole
+  // formulation, a positive tilt requires a positive force in the
+  // SAME direction to "catch" the fall (the cart chases the pole),
+  // so the control law is directly proportional to tilt/rate,
+  // not an inverted setpoint-error term.
+  // ---------------------------------------------------------------
+  class PID {
+    constructor(kp, ki, kd){ this.kp=kp; this.ki=ki; this.kd=kd; this.integral=0; }
+    reset(){ this.integral = 0; }
+    update(angle, rate, dt){
+      this.integral += angle * dt;
+      this.integral = Math.max(-5, Math.min(5, this.integral)); // anti-windup clamp
+      const out = this.kp*angle + this.ki*this.integral + this.kd*rate;
+      return Math.max(-F_MAX, Math.min(F_MAX, out));
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // 2-state Kalman filter (angle, gyro-bias) — standard balance-bot
+  // formulation (equivalent to the well-known Kalman.h used on
+  // real MPU6050-based balancing robots).
+  // ---------------------------------------------------------------
+  class KalmanFilter {
+    constructor(){
+      this.Q_angle = 0.001;
+      this.Q_bias = 0.003;
+      this.R_measure = 0.03;
+      this.angle = 0;
+      this.bias = 0;
+      this.P = [[0,0],[0,0]];
+    }
+    reset(){ this.angle=0; this.bias=0; this.P=[[0,0],[0,0]]; }
+    update(newRate, newAngle, dt){
+      const rate = newRate - this.bias;
+      this.angle += dt * rate;
+
+      this.P[0][0] += dt * (dt*this.P[1][1] - this.P[0][1] - this.P[1][0] + this.Q_angle);
+      this.P[0][1] -= dt * this.P[1][1];
+      this.P[1][0] -= dt * this.P[1][1];
+      this.P[1][1] += this.Q_bias * dt;
+
+      const S = this.P[0][0] + this.R_measure;
+      const K0 = this.P[0][0] / S;
+      const K1 = this.P[1][0] / S;
+
+      const y = newAngle - this.angle;
+      this.angle += K0 * y;
+      this.bias  += K1 * y;
+
+      const P00 = this.P[0][0], P01 = this.P[0][1];
+      this.P[0][0] -= K0 * P00;
+      this.P[0][1] -= K0 * P01;
+      this.P[1][0] -= K1 * P00;
+      this.P[1][1] -= K1 * P01;
+
+      this.rate = rate;
+      return this.angle;
+    }
+  }
+
+  function gaussianNoise(sigma){
+    const u = 1 - Math.random(), v = Math.random();
+    return sigma * Math.sqrt(-2*Math.log(u)) * Math.cos(2*Math.PI*v);
+  }
+
+  // ---------------------------------------------------------------
+  // Simulation state
+  // ---------------------------------------------------------------
+  let state = [0, 0, 0.06, 0]; // x, xdot, theta, thetadot
+  let fallen = false;
+  let running = false;
+  let simTime = 0;
+  let lastForce = 0;
+  let sensorMode = 'ideal';
+
+  const pid = new PID(25, 4, 3);
+  const kalman = new KalmanFilter();
+
+  const HIST_LEN = 320;
+  const histTrue = new Array(HIST_LEN).fill(0);
+  const histEst = new Array(HIST_LEN).fill(0);
+
+  function resetSim(){
+    state = [0, 0, 0.06, 0];
+    fallen = false;
+    simTime = 0;
+    lastForce = 0;
+    pid.reset();
+    kalman.reset();
+    histTrue.fill(0);
+    histEst.fill(0);
+    updateStatus();
+  }
+
+  function disturb(){
+    if (fallen) return;
+    state[3] += (Math.random() - 0.5) * 3; // kick angular rate
+  }
+
+  function stepPhysics(dt){
+    if (fallen) { lastForce = 0; return; }
+
+    const thetaTrue = state[2], thetaDotTrue = state[3];
+
+    // Simulated noisy sensors
+    const noisyAccelAngle = thetaTrue + gaussianNoise(ACCEL_SIGMA);
+    const noisyGyroRate = thetaDotTrue + GYRO_BIAS_TRUE + gaussianNoise(GYRO_SIGMA);
+    const kalAngle = kalman.update(noisyGyroRate, noisyAccelAngle, dt);
+    const kalRate = kalman.rate;
+
+    let controlAngle, controlRate;
+    if (sensorMode === 'ideal'){
+      controlAngle = thetaTrue; controlRate = thetaDotTrue;
+    } else if (sensorMode === 'raw'){
+      controlAngle = noisyAccelAngle; controlRate = noisyGyroRate;
+    } else {
+      controlAngle = kalAngle; controlRate = kalRate;
+    }
+
+    const F = pid.update(controlAngle, controlRate, dt);
+    lastForce = F;
+
+    state = rk4Step(state, F, dt);
+    simTime += dt;
+
+    if (Math.abs(state[2]) > FALL_ANGLE || Math.abs(state[0]) > TRACK_LIMIT){
+      fallen = true;
+      running = false;
+      updateStatus();
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // Canvas setup
+  // ---------------------------------------------------------------
+  const robotCanvas = document.getElementById('robotCanvas');
+  const scopeCanvas = document.getElementById('scopeCanvas');
+  const rctx = robotCanvas.getContext('2d');
+  const sctx = scopeCanvas.getContext('2d');
+
+  function fitCanvas(canvas, cssHeight){
+    const dpr = window.devicePixelRatio || 1;
+    const cssWidth = canvas.parentElement.clientWidth - 36; // account for panel padding
+    canvas.style.width = cssWidth + 'px';
+    canvas.style.height = cssHeight + 'px';
+    canvas.width = Math.round(cssWidth * dpr);
+    canvas.height = Math.round(cssHeight * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    return { w: cssWidth, h: cssHeight };
+  }
+
+  let robotDim = fitCanvas(robotCanvas, 300);
+  let scopeDim = fitCanvas(scopeCanvas, 190);
+  window.addEventListener('resize', ()=>{
+    robotDim = fitCanvas(robotCanvas, 300);
+    scopeDim = fitCanvas(scopeCanvas, 190);
+  });
+
+  function drawRobot(){
+    const { w, h } = robotDim;
+    rctx.clearRect(0,0,w,h);
+
+    const groundY = h - 46;
+    const pxPerM = (w * 0.34);
+
+    // ground + track limit markers
+    rctx.strokeStyle = '#C7D0E0';
+    rctx.lineWidth = 1;
+    rctx.beginPath();
+    rctx.moveTo(0, groundY + 22);
+    rctx.lineTo(w, groundY + 22);
+    rctx.stroke();
+
+    const cx = w/2;
+    [-TRACK_LIMIT, TRACK_LIMIT].forEach(lim=>{
+      const px = cx + lim*pxPerM;
+      rctx.strokeStyle = 'rgba(214,69,80,0.4)';
+      rctx.setLineDash([3,3]);
+      rctx.beginPath();
+      rctx.moveTo(px, groundY - 60);
+      rctx.lineTo(px, groundY + 22);
+      rctx.stroke();
+      rctx.setLineDash([]);
+    });
+
+    const x = state[0], theta = state[2];
+    const wheelX = cx + x*pxPerM;
+    const wheelR = 16;
+    const wheelY = groundY + 6;
+
+    // wheel
+    rctx.beginPath();
+    rctx.arc(wheelX, wheelY, wheelR, 0, Math.PI*2);
+    rctx.fillStyle = '#2A3548';
+    rctx.fill();
+    rctx.strokeStyle = fallen ? '#D64550' : '#16233D';
+    rctx.lineWidth = 2;
+    rctx.stroke();
+    // wheel spoke to show rotation-ish reference
+    rctx.beginPath();
+    rctx.moveTo(wheelX, wheelY);
+    rctx.lineTo(wheelX + wheelR*Math.cos(x*4), wheelY + wheelR*Math.sin(x*4));
+    rctx.strokeStyle = '#5B6B85';
+    rctx.lineWidth = 1.5;
+    rctx.stroke();
+
+    // body (pendulum), pivoting at wheel center
+    const bodyLen = POLE_LEN * 2 * pxPerM;
+    const bw = 22;
+    rctx.save();
+    rctx.translate(wheelX, wheelY);
+    rctx.rotate(theta);
+    rctx.fillStyle = fallen ? '#D64550' : '#16233D';
+    rctx.beginPath();
+    const r = 5;
+    const bx = -bw/2, by = -bodyLen, bh = bodyLen;
+    // rounded rect body
+    rctx.moveTo(bx+r, by);
+    rctx.lineTo(bx+bw-r, by);
+    rctx.quadraticCurveTo(bx+bw, by, bx+bw, by+r);
+    rctx.lineTo(bx+bw, by+bh-r);
+    rctx.quadraticCurveTo(bx+bw, by+bh, bx+bw-r, by+bh);
+    rctx.lineTo(bx+r, by+bh);
+    rctx.quadraticCurveTo(bx, by+bh, bx, by+bh-r);
+    rctx.lineTo(bx, by+r);
+    rctx.quadraticCurveTo(bx, by, bx+r, by);
+    rctx.fill();
+
+    // "IMU chip" highlight near the top
+    rctx.fillStyle = fallen ? '#F3A6AC' : '#FF6B35';
+    rctx.fillRect(bx+5, by+10, bw-10, 8);
+    rctx.restore();
+
+    // setpoint reference (dashed vertical from wheel center)
+    rctx.strokeStyle = 'rgba(46,158,109,0.5)';
+    rctx.setLineDash([2,3]);
+    rctx.beginPath();
+    rctx.moveTo(wheelX, wheelY);
+    rctx.lineTo(wheelX, wheelY - bodyLen - 10);
+    rctx.stroke();
+    rctx.setLineDash([]);
+
+    // force arrow
+    if (Math.abs(lastForce) > 0.3){
+      const dir = Math.sign(lastForce);
+      const len = Math.min(50, Math.abs(lastForce) * 1.8);
+      rctx.strokeStyle = '#FF6B35';
+      rctx.lineWidth = 3;
+      rctx.beginPath();
+      rctx.moveTo(wheelX, wheelY + 30);
+      rctx.lineTo(wheelX + dir*len, wheelY + 30);
+      rctx.stroke();
+      rctx.beginPath();
+      rctx.moveTo(wheelX + dir*len, wheelY + 30);
+      rctx.lineTo(wheelX + dir*len - dir*6, wheelY + 26);
+      rctx.lineTo(wheelX + dir*len - dir*6, wheelY + 34);
+      rctx.closePath();
+      rctx.fillStyle = '#FF6B35';
+      rctx.fill();
+    }
+  }
+
+  function drawScope(){
+    const { w, h } = scopeDim;
+    sctx.clearRect(0,0,w,h);
+    const midY = h/2;
+    const scale = (h/2 - 10) / (55 * Math.PI/180); // px per rad, keep ~55deg near edges
+
+    // grid
+    sctx.strokeStyle = 'rgba(27,42,74,0.08)';
+    sctx.lineWidth = 1;
+    for(let deg=-45; deg<=45; deg+=15){
+      const y = midY - (deg*Math.PI/180)*scale;
+      sctx.beginPath(); sctx.moveTo(0,y); sctx.lineTo(w,y); sctx.stroke();
+    }
+    // zero / setpoint line
+    sctx.strokeStyle = 'rgba(46,158,109,0.6)';
+    sctx.setLineDash([4,3]);
+    sctx.beginPath(); sctx.moveTo(0,midY); sctx.lineTo(w,midY); sctx.stroke();
+    sctx.setLineDash([]);
+
+    sctx.fillStyle = '#5B6B85';
+    sctx.font = '10px IBM Plex Mono, monospace';
+    sctx.fillText('+45°', 4, midY - 45*Math.PI/180*scale - 3);
+    sctx.fillText('-45°', 4, midY + 45*Math.PI/180*scale + 11);
+
+    const stepX = w / HIST_LEN;
+    function drawTrace(hist, color, dashed){
+      sctx.strokeStyle = color;
+      sctx.lineWidth = 1.6;
+      if (dashed) sctx.setLineDash([4,2]);
+      sctx.beginPath();
+      for(let i=0;i<hist.length;i++){
+        const px = i*stepX;
+        const py = midY - hist[i]*scale;
+        if (i===0) sctx.moveTo(px,py); else sctx.lineTo(px,py);
+      }
+      sctx.stroke();
+      sctx.setLineDash([]);
+    }
+    drawTrace(histTrue, '#16233D', false);
+    if (sensorMode !== 'ideal') drawTrace(histEst, '#FF6B35', true);
+  }
+
+  // ---------------------------------------------------------------
+  // UI wiring
+  // ---------------------------------------------------------------
+  const el = id => document.getElementById(id);
+  const kpSlider = el('kp'), kiSlider = el('ki'), kdSlider = el('kd');
+  const kpVal = el('kpVal'), kiVal = el('kiVal'), kdVal = el('kdVal');
+
+  function syncGains(){
+    pid.kp = parseFloat(kpSlider.value);
+    pid.ki = parseFloat(kiSlider.value);
+    pid.kd = parseFloat(kdSlider.value);
+    kpVal.textContent = pid.kp.toFixed(1);
+    kiVal.textContent = pid.ki.toFixed(1);
+    kdVal.textContent = pid.kd.toFixed(1);
+  }
+  [kpSlider,kiSlider,kdSlider].forEach(s=>s.addEventListener('input', syncGains));
+  syncGains();
+
+  const presets = {
+    tuned:   {kp:25, ki:4, kd:3},
+    lowd:    {kp:25, ki:4, kd:0.3},
+    highp:   {kp:55, ki:4, kd:3},
+    belowmin:{kp:8,  ki:2, kd:1},
+  };
+  document.querySelectorAll('[data-preset]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const p = presets[btn.dataset.preset];
+      kpSlider.value = p.kp; kiSlider.value = p.ki; kdSlider.value = p.kd;
+      syncGains();
+    });
+  });
+
+  document.querySelectorAll('.mode-option').forEach(opt=>{
+    opt.addEventListener('click', ()=>{
+      document.querySelectorAll('.mode-option').forEach(o=>o.classList.remove('active'));
+      opt.classList.add('active');
+      opt.querySelector('input').checked = true;
+      sensorMode = opt.dataset.mode;
+    });
+  });
+
+  function updateStatus(){
+    const pill = el('statusPill'), text = el('statusText');
+    pill.className = 'status-pill';
+    if (fallen){ pill.classList.add('status-fallen'); text.textContent = 'FALLEN'; }
+    else if (running){ pill.classList.add('status-stable'); text.textContent = 'STABLE'; }
+    else { pill.classList.add('status-paused'); text.textContent = 'PAUSED'; }
+  }
+
+  el('btnStart').addEventListener('click', ()=>{
+    if (fallen) return;
+    running = !running;
+    el('btnStart').textContent = running ? 'Pause' : 'Start';
+    updateStatus();
+  });
+  el('btnDisturb').addEventListener('click', disturb);
+  el('btnReset').addEventListener('click', ()=>{
+    resetSim();
+    running = false;
+    el('btnStart').textContent = 'Start';
+  });
+
+  // ---------------------------------------------------------------
+  // Main loop
+  // ---------------------------------------------------------------
+  let lastFrame = performance.now();
+  function frame(now){
+    const dt = Math.min(0.05, (now - lastFrame)/1000);
+    lastFrame = now;
+
+    if (running && !fallen){
+      let remaining = dt;
+      let steps = 0;
+      while (remaining > 0 && steps < MAX_SUBSTEPS){
+        const step = Math.min(DT, remaining);
+        stepPhysics(step);
+        remaining -= step;
+        steps++;
+      }
+      histTrue.push(state[2]*180/Math.PI); histTrue.shift();
+      histEst.push(kalman.angle*180/Math.PI); histEst.shift();
+    }
+
+    drawRobot();
+    drawScope();
+
+    el('rAngle').textContent = (state[2]*180/Math.PI).toFixed(1) + '°';
+    el('rRate').textContent = (state[3]*180/Math.PI).toFixed(1) + '°/s';
+    el('rForce').textContent = lastForce.toFixed(1) + ' N';
+    el('rTime').textContent = simTime.toFixed(1) + ' s';
+    el('rKalAngle').textContent = (kalman.angle*180/Math.PI).toFixed(1) + '°';
+    el('rKalBias').textContent = (kalman.bias*180/Math.PI).toFixed(2) + '°/s';
+
+    const fillPct = Math.min(1, Math.abs(lastForce)/F_MAX) * 50;
+    const fill = el('motorFill');
+    if (lastForce >= 0){ fill.style.left = '50%'; fill.style.width = fillPct + '%'; }
+    else { fill.style.left = (50-fillPct) + '%'; fill.style.width = fillPct + '%'; }
+
+    requestAnimationFrame(frame);
+  }
+
+  resetSim();
+  drawRobot();
+  drawScope();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
